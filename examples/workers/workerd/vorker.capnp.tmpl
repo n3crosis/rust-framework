@@ -1,0 +1,14 @@
+using Workerd = import "/workerd/workerd.capnp";
+
+const config :Workerd.Config = (
+  services = [(name = "{{.UID}}", worker = (
+    compatibilityDate = "2026-09-02",
+    compatibilityFlags = ["new_module_registry"],
+    bindings = [(name = "APP_URL", text = "http://localhost")],
+    modules = [
+      (name = "{{.Entry}}", esModule = embed "src/{{.Entry}}"),
+      (name = "index_bg.wasm", wasm = embed "src/index_bg.wasm"),
+    ],
+  ))],
+  sockets = [(name = "{{.UID}}", address = "{{.HostName}}:{{.Port}}", http = (), service = "{{.UID}}")],
+);

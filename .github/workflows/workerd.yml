@@ -1,0 +1,33 @@
+name: workerd HTTP
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/workers/workerd
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-emscripten
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/workers/workerd
+      - run: ./install-tools.sh
+      - run: npm install --prefix "$RUNNER_TEMP/worker-tools" wrangler@4.170.0 workerd@1.20261201.1
+      - name: Serve a Laravel route
+        run: |
+          export PATH="$RUNNER_TEMP/worker-tools/node_modules/.bin:$PATH"
+          export WASM_BINDGEN_BIN="$(command -v wasm-bindgen)"
+          ./smoke.sh
+          git diff --exit-code -- Cargo.lock

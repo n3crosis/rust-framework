@@ -12,6 +12,7 @@
 - [Running migrations](#running-migrations)
 - [Queue workers and the scheduler](#queue-workers-and-the-scheduler)
 - [Deploying to Laravel Cloud](#deploying-to-laravel-cloud)
+- [HTTP routes on workerd](#http-routes-on-workerd)
 
 <a name="introduction"></a>
 ## Introduction
@@ -190,3 +191,12 @@ Application logs, scheduled command output, and reported server errors stream to
 Cloud runs your [scheduled tasks](scheduling.md) too, with no cron entry to manage. Enable the **Scheduler** toggle on your environment's App cluster, as Cloud's [scheduled tasks guide](https://laravel.com/cloud/docs/scheduled-tasks) shows, and Cloud runs `schedule:run` every minute. When your environment runs several instances, mark tasks that should run only once with [`on_one_runner`](scheduling.md#running-on-one-runner), and set `CACHE_STORE` to a store every instance shares, such as `database`.
 
 To deploy your first application, [get started with Laravel Cloud](https://laravel.com/cloud).
+
+<a name="http-routes-on-workerd"></a>
+## HTTP routes on workerd
+
+A Workers fetch handler can serve Laravel routes through the experimental Emscripten target in Cloudflare’s Rust SDK. Configure the application, call `boot().await`, and pass the incoming HTTP request to `app.into_router()`. Creating the application inside the fetch handler gives each request its own services and connections.
+
+The example runs with `default-features = false`. It passes the method, URI, headers, and body to Laravel and returns the router’s response to the host. Use host bindings for outbound HTTPS and persistent storage. A worker has a single executor thread, so synchronous work occupies that thread. Run migrations, long-running queue workers, and commands that launch subprocesses on a native host.
+
+See the [workerd example](../examples/workers/workerd/README.md) for the toolchain, local smoke test, and Vorker packaging instructions.

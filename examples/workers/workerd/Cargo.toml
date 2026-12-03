@@ -1,0 +1,29 @@
+[package]
+name = "laravel-workerd"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+laravel-rust = { path = "../../..", default-features = false }
+tower = { version = "0.5", features = ["util"] }
+worker = { git = "https://github.com/cloudflare/workers-rs", rev = "a0ef31a9c92092800cb528f4cf73f40806b19ee1", features = ["http", "axum", "experimental_tokio"] }
+
+[profile.release]
+opt-level = "s"
+
+# The workerd SDK preview needs these revisions for its host-driven Tokio executor.
+# Keep the pins here so native consumers resolve released crates.
+[patch.crates-io]
+tokio = { git = "https://github.com/guybedford/tokio", tag = "1.54.1-cf.emscripten" }
+tokio-macros = { git = "https://github.com/guybedford/tokio", tag = "1.54.1-cf.emscripten" }
+mio = { git = "https://github.com/tokio-rs/mio", rev = "101e5b7c92b1b5f8abc0ba3eb81b264943e13e37" }
+wasm-bindgen = { git = "https://github.com/wasm-bindgen/wasm-bindgen", rev = "c53e7bdca8b9884f0eb4ac06f3dd92bec4266e02" }
+wasm-bindgen-futures = { git = "https://github.com/wasm-bindgen/wasm-bindgen", rev = "c53e7bdca8b9884f0eb4ac06f3dd92bec4266e02" }
+wasm-bindgen-macro = { git = "https://github.com/wasm-bindgen/wasm-bindgen", rev = "c53e7bdca8b9884f0eb4ac06f3dd92bec4266e02" }
+wasm-bindgen-macro-support = { git = "https://github.com/wasm-bindgen/wasm-bindgen", rev = "c53e7bdca8b9884f0eb4ac06f3dd92bec4266e02" }
+wasm-bindgen-shared = { git = "https://github.com/wasm-bindgen/wasm-bindgen", rev = "c53e7bdca8b9884f0eb4ac06f3dd92bec4266e02" }
+js-sys = { git = "https://github.com/wasm-bindgen/wasm-bindgen", rev = "c53e7bdca8b9884f0eb4ac06f3dd92bec4266e02" }
+web-sys = { git = "https://github.com/wasm-bindgen/wasm-bindgen", rev = "c53e7bdca8b9884f0eb4ac06f3dd92bec4266e02" }
