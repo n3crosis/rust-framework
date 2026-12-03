@@ -70,6 +70,13 @@ uuid.workspace = true
 zeroize.workspace = true
 bcrypt.workspace = true
 
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
+rustls = { workspace = true, features = ["ring"] }
+sqlx = { workspace = true, optional = true, features = ["tls-rustls-ring"] }
+
+[target.'cfg(target_os = "emscripten")'.dependencies]
+rustls-rustcrypto = "0.1.0-pre.0"
+
 [dev-dependencies]
 # The examples in this crate's docs use the whole framework, as an application does. `scripts/rustdoc` compiles them
 # against the facade.

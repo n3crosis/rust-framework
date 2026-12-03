@@ -232,6 +232,22 @@ where
 ///     Ok(name)
 /// }
 /// ```
+#[doc(hidden)]
+pub fn spawn_blocking_raw<F, T>(function: F) -> JoinHandle<T>
+where
+    F: FnOnce() -> T + Send + 'static,
+    T: Send + 'static,
+{
+    #[cfg(not(target_os = "emscripten"))]
+    {
+        tokio::task::spawn_blocking(function)
+    }
+    #[cfg(target_os = "emscripten")]
+    {
+        tokio::spawn(async move { function() })
+    }
+}
+
 #[track_caller]
 pub fn spawn_blocking<F, T>(function: F) -> JoinHandle<T>
 where
@@ -241,7 +257,7 @@ where
     let context = Context::expect("laravel::task::spawn_blocking()");
     let span = tracing::Span::current();
 
-    tokio::task::spawn_blocking(move || span.in_scope(|| context.sync_scope(function)))
+    spawn_blocking_raw(move || span.in_scope(|| context.sync_scope(function)))
 }
 
 /// Starts best-effort async work and reports its errors and unwind panics.
@@ -324,22 +340,26 @@ pub fn run_background(
     let context = context.without_database_transaction();
     let cut_off = context.cutting_off();
     let span = tracing::info_span!("background", otel.status_code = tracing::field::Empty);
-    runtime.spawn(
-        context
-            .clone()
-            .scope(async move {
-                let _work = work;
-                let result = tokio::select! {
-                    biased;
-                    () = cut_off => return,
-                    result = panic::catch(future) => result,
-                };
+    let task = context
+        .clone()
+        .scope(async move {
+            let _work = work;
+            let result = tokio::select! {
+                biased;
+                () = cut_off => return,
+                result = panic::catch(future) => result,
+            };
 
-                if let Err(error) = result {
-                    crate::foundation::telemetry::fail(&tracing::Span::current(), &error);
-                    context.report(error);
-                }
-            })
-            .instrument(span),
-    );
+            if let Err(error) = result {
+                crate::foundation::telemetry::fail(&tracing::Span::current(), &error);
+                context.report(error);
+            }
+        })
+        .instrument(span);
+
+    if crate::wasm::has_wait_until() {
+        let _ = crate::wasm::spawn_wait_until(Box::pin(task));
+    } else {
+        runtime.spawn(task);
+    }
 }

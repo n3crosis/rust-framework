@@ -50,7 +50,7 @@ struct Links {
 pub(crate) async fn jobs(url: &str) -> Result<Vec<Job>> {
     let context = Context::expect("queue:retry");
     let cipher = context.config().app.cipher.name().to_ascii_uppercase();
-    let client = reqwest::Client::builder()
+    let client = laravel_client::http::client::__default_reqwest_builder()
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(10))
         .build()

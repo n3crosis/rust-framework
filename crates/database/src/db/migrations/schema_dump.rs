@@ -6,8 +6,10 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "emscripten"))]
 use std::process::Stdio;
 
+#[cfg(not(target_os = "emscripten"))]
 use tokio::io::AsyncWriteExt as _;
 
 use crate::Result;
@@ -472,6 +474,20 @@ impl Client {
         }
     }
 
+    #[cfg(target_os = "emscripten")]
+    async fn run_with(
+        &self,
+        program: &'static str,
+        _arguments: &[&str],
+        _stdin: Option<&[u8]>,
+    ) -> Result<Vec<u8>, Failure> {
+        let _ = (&self.connect, &self.env);
+        Err(Failure::Error(crate::error::fail(format!(
+            "schema dumps cannot spawn `{program}` on WebAssembly"
+        ))))
+    }
+
+    #[cfg(not(target_os = "emscripten"))]
     async fn run_with(
         &self,
         program: &'static str,
@@ -524,6 +540,7 @@ impl Client {
 
 enum Failure {
     /// The client ran and failed, with what it wrote to standard error.
+    #[cfg_attr(target_os = "emscripten", allow(dead_code))]
     Rejected(String),
     Error(crate::Error),
 }
@@ -533,6 +550,7 @@ fn failed(program: &str, stderr: &str) -> crate::Error {
 }
 
 /// The client a program belongs to, and a package that installs it.
+#[cfg(not(target_os = "emscripten"))]
 fn package(program: &str) -> (&'static str, &'static str) {
     match program {
         "pg_dump" | "psql" | "pg_restore" => ("PostgreSQL's client", "postgresql-client"),

@@ -1,4 +1,5 @@
 use crate::console::ConsoleInternals as _;
+#[cfg(not(target_os = "emscripten"))]
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
@@ -613,6 +614,7 @@ impl ClearCache {
 #[command(name = "schedule:work")]
 struct Work;
 
+#[cfg(not(target_os = "emscripten"))]
 #[crate::console::command(long_running)]
 impl Work {
     async fn handle(self, console: &mut Console) -> Result<u8> {
@@ -656,6 +658,19 @@ impl Work {
     }
 }
 
+#[cfg(target_os = "emscripten")]
+#[crate::console::command(long_running)]
+impl Work {
+    async fn handle(self, console: &mut Console) -> Result<u8> {
+        let _ = (until_next_minute as fn() -> Duration, emit::<()>);
+        console.error(
+            "the `schedule:work` command cannot spawn subprocesses on WebAssembly; trigger `schedule:run` instead",
+        );
+        Ok(1)
+    }
+}
+
+#[cfg(not(target_os = "emscripten"))]
 fn spawn_run(quiet: bool) -> std::io::Result<tokio::process::Child> {
     let mut command = tokio::process::Command::new(std::env::current_exe()?);
     command

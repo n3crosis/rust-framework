@@ -11,4 +11,5 @@ mod mail_attachment;
 mod mail_pending;
 mod slack_channel;
 mod sms_pending;
+mod wasm;
 mod workflow_store;

@@ -46,6 +46,7 @@ tokio::task_local! {
 pub struct Context {
     state: Arc<State>,
     building: Option<BuildScope>,
+    wasm: Option<crate::wasm::Scope>,
     #[cfg(feature = "database")]
     transaction: Option<crate::db::callbacks::Scope>,
     #[cfg(feature = "database")]
@@ -436,10 +437,17 @@ impl Context {
         self
     }
 
+    pub(crate) fn wasm(&self) -> Option<crate::wasm::Scope> {
+        self.wasm.clone()
+    }
+
     /// Returns the context of the current task, or `None` outside the application, such as in a
     /// task spawned with `tokio::spawn`.
     pub fn current() -> Option<Self> {
-        let context = CURRENT.try_with(Self::clone).ok();
+        let context = CURRENT.try_with(Self::clone).ok().map(|mut context| {
+            context.wasm = crate::wasm::Scope::current().or(context.wasm);
+            context
+        });
         #[cfg(feature = "database")]
         let context = context.map(|mut context| {
             context.transaction = crate::db::callbacks::captured();
@@ -485,13 +493,17 @@ impl Context {
     /// # }
     /// ```
     pub fn scope<F: Future>(self, future: F) -> impl Future<Output = F::Output> {
+        let wasm = self.wasm.clone();
         #[cfg(feature = "database")]
-        return crate::db::defaults::scope(
-            self.database_defaults.clone(),
-            crate::db::callbacks::restore(self.transaction.clone(), CURRENT.scope(self, future)),
+        return crate::wasm::restore(
+            wasm,
+            crate::db::defaults::scope(
+                self.database_defaults.clone(),
+                crate::db::callbacks::restore(self.transaction.clone(), CURRENT.scope(self, future)),
+            ),
         );
         #[cfg(not(feature = "database"))]
-        CURRENT.scope(self, future)
+        crate::wasm::restore(wasm, CURRENT.scope(self, future))
     }
 
     /// Returns whether this context belongs to an HTTP request, rather than to a command, a job, or
@@ -646,6 +658,7 @@ impl Internals for Context {
                 request,
             }),
             building: None,
+            wasm: crate::wasm::Scope::current(),
             #[cfg(feature = "database")]
             transaction: None,
             #[cfg(feature = "database")]
@@ -680,12 +693,15 @@ impl Internals for Context {
     }
 
     fn sync_scope<R>(self, function: impl FnOnce() -> R) -> R {
+        let wasm = self.wasm.clone();
         #[cfg(feature = "database")]
-        return crate::db::defaults::sync_scope(self.database_defaults.clone(), || {
-            crate::db::callbacks::sync_restore(self.transaction.clone(), || CURRENT.sync_scope(self, function))
+        return crate::wasm::sync_restore(wasm, || {
+            crate::db::defaults::sync_scope(self.database_defaults.clone(), || {
+                crate::db::callbacks::sync_restore(self.transaction.clone(), || CURRENT.sync_scope(self, function))
+            })
         });
         #[cfg(not(feature = "database"))]
-        CURRENT.sync_scope(self, function)
+        crate::wasm::sync_restore(wasm, || CURRENT.sync_scope(self, function))
     }
 
     fn with_current<R>(function: impl FnOnce(&Self) -> R) -> Option<R> {

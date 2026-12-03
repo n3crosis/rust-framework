@@ -521,7 +521,7 @@ async fn ask_terminal<T: Send + 'static, I: Input<T> + 'static>(
 ) -> Result<T, PromptError> {
     let context = crate::context::Context::current();
 
-    tokio::task::spawn_blocking(move || {
+    crate::task::spawn_blocking_raw(move || {
         let ask = || interact(&question, &input, default, &validation);
         match context {
             Some(context) => context.sync_scope(ask),

@@ -18,6 +18,7 @@ use std::fmt;
 use std::future::Future;
 use std::panic::Location;
 use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "emscripten"))]
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -545,7 +546,20 @@ pub enum OutputKind {
     Stderr,
 }
 
-fn spawn(invocation: &Invocation) -> Result<tokio::process::Child> {
+#[cfg(target_os = "emscripten")]
+fn spawn(invocation: &Invocation) -> Result<driver::Child> {
+    if invocation.program.is_empty() {
+        return Err(crate::error::fail("a process needs a program to run"));
+    }
+    let _ = (invocation.shell, &invocation.arguments, &invocation.env);
+    Err(failed_to_start(
+        invocation,
+        std::io::Error::new(std::io::ErrorKind::Unsupported, "processes cannot spawn on WebAssembly"),
+    ))
+}
+
+#[cfg(not(target_os = "emscripten"))]
+fn spawn(invocation: &Invocation) -> Result<driver::Child> {
     if invocation.program.is_empty() {
         return Err(crate::error::fail("a process needs a program to run"));
     }
@@ -587,6 +601,7 @@ fn spawn(invocation: &Invocation) -> Result<tokio::process::Child> {
 const SHELL: (&str, &str) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
 
 /// A command that runs `script` with the system's shell: `sh -c` on Unix, `cmd /S /C` on Windows.
+#[cfg(not(target_os = "emscripten"))]
 pub(crate) fn shell(script: &str) -> tokio::process::Command {
     let (program, flag) = SHELL;
     let mut command = tokio::process::Command::new(program);

@@ -72,7 +72,9 @@ impl LaravelCloud {
             return Ok(client);
         }
         crate::tls::install_crypto_provider();
-        let client = reqwest::Client::builder().build().map_err(backend)?;
+        let client = crate::http::client::__default_reqwest_builder()
+            .build()
+            .map_err(backend)?;
         Ok(self.client.get_or_init(|| client))
     }
 

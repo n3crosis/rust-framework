@@ -73,7 +73,11 @@ impl Application {
             }
         };
 
-        let runtime = match tokio::runtime::Runtime::new() {
+        #[cfg(not(target_os = "emscripten"))]
+        let runtime = tokio::runtime::Runtime::new();
+        #[cfg(target_os = "emscripten")]
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
+        let runtime = match runtime {
             Ok(runtime) => runtime,
             Err(error) => {
                 Console::terminal().error(format!("failed to start the async runtime: {error}"));

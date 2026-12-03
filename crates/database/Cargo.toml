@@ -54,6 +54,10 @@ url.workspace = true
 ulid.workspace = true
 uuid.workspace = true
 
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
+sqlx = { workspace = true, optional = true, features = ["tls-rustls-ring"] }
+tokio = { workspace = true, features = ["process"] }
+
 [dev-dependencies]
 # The examples in this crate's docs use the whole framework, as an application does. `scripts/rustdoc` compiles them
 # against the facade.

@@ -132,6 +132,7 @@ pub mod time;
 pub mod url;
 pub mod validation;
 pub mod view;
+pub mod wasm;
 pub mod workflow;
 
 #[cfg(test)]

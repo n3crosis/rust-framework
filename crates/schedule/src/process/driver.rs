@@ -1,13 +1,20 @@
+#[cfg(not(target_os = "emscripten"))]
 use std::future::pending;
+#[cfg(not(target_os = "emscripten"))]
 use std::time::Duration;
 
+#[cfg(not(target_os = "emscripten"))]
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
-use tokio::process::Child;
+#[cfg(not(target_os = "emscripten"))]
+pub(super) use tokio::process::Child;
 use tokio::sync::mpsc;
+#[cfg(not(target_os = "emscripten"))]
 use tokio::time::{Instant, sleep_until};
 
 use super::{FakeResult, Invocation, OnOutput, Output, OutputKind, ProcessResult, ProcessTimedOut};
-use crate::{ErrorContext as _, Result};
+#[cfg(not(target_os = "emscripten"))]
+use crate::ErrorContext as _;
+use crate::Result;
 
 #[cfg(unix)]
 pub(super) use crate::console::Signal;
@@ -15,13 +22,41 @@ pub(super) use crate::console::Signal;
 pub(super) type Signal = std::convert::Infallible;
 
 pub(super) enum Control {
-    #[cfg_attr(not(unix), expect(dead_code, reason = "signals are Unix-only"))]
+    #[cfg_attr(
+        any(not(unix), target_os = "emscripten"),
+        expect(
+            dead_code,
+            reason = "signals are Unix-only and processes are unavailable on emscripten"
+        )
+    )]
     Signal(Signal),
     Kill,
 }
 
+#[cfg(target_os = "emscripten")]
+pub(super) enum Child {}
+
+#[cfg(target_os = "emscripten")]
+impl Child {
+    pub(super) fn id(&self) -> Option<u32> {
+        match *self {}
+    }
+}
+
+#[cfg(target_os = "emscripten")]
+pub(super) async fn drive(
+    child: Child,
+    _invocation: Invocation,
+    _sink: Sink,
+    _controls: Option<mpsc::UnboundedReceiver<Control>>,
+) -> Result<ProcessResult> {
+    match child {}
+}
+
+#[cfg(not(target_os = "emscripten"))]
 const DRAIN: Duration = Duration::from_millis(100);
 
+#[cfg(not(target_os = "emscripten"))]
 pub(super) async fn drive(
     child: Child,
     invocation: Invocation,
@@ -118,6 +153,7 @@ pub(super) async fn drive(
     Ok(sink.into_result(command, exit_code))
 }
 
+#[cfg(not(target_os = "emscripten"))]
 fn received<T>(sink: &mut Sink, kind: OutputKind, pipe: &mut Option<T>, bytes: &[u8]) -> bool {
     if bytes.is_empty() {
         *pipe = None;
@@ -129,6 +165,7 @@ fn received<T>(sink: &mut Sink, kind: OutputKind, pipe: &mut Option<T>, bytes: &
     true
 }
 
+#[cfg(not(target_os = "emscripten"))]
 async fn kill(
     mut child: ProcessGroup,
     mut sink: Sink,
@@ -148,6 +185,7 @@ async fn kill(
     }
 }
 
+#[cfg(not(target_os = "emscripten"))]
 async fn read(pipe: &mut Option<impl AsyncRead + Unpin>, buffer: &mut [u8]) -> std::io::Result<usize> {
     match pipe {
         Some(pipe) => pipe.read(buffer).await,
@@ -155,6 +193,7 @@ async fn read(pipe: &mut Option<impl AsyncRead + Unpin>, buffer: &mut [u8]) -> s
     }
 }
 
+#[cfg(not(target_os = "emscripten"))]
 async fn receive(controls: &mut Option<mpsc::UnboundedReceiver<Control>>) -> Option<Control> {
     match controls {
         Some(controls) => controls.recv().await,
@@ -166,8 +205,10 @@ async fn receive(controls: &mut Option<mpsc::UnboundedReceiver<Control>>) -> Opt
 ///
 /// Dropping it while the process runs kills the whole group. Once the process has exited and
 /// been reaped, programs it left running in the background are left alone.
+#[cfg(not(target_os = "emscripten"))]
 struct ProcessGroup(Child);
 
+#[cfg(not(target_os = "emscripten"))]
 impl ProcessGroup {
     fn kill(&mut self) {
         #[cfg(unix)]
@@ -188,19 +229,19 @@ impl ProcessGroup {
     }
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "emscripten")))]
 impl Drop for ProcessGroup {
     fn drop(&mut self) {
         self.signal(libc::SIGKILL);
     }
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "emscripten")))]
 fn send(child: &ProcessGroup, signal: Signal) {
     child.signal(signal.number());
 }
 
-#[cfg(not(unix))]
+#[cfg(all(not(unix), not(target_os = "emscripten")))]
 fn send(_: &ProcessGroup, signal: Signal) {
     match signal {}
 }

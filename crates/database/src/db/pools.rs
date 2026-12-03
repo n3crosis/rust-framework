@@ -1,3 +1,6 @@
+#[path = "pools_wasm.rs"]
+mod wasm;
+
 use std::any::Any;
 use std::borrow::Cow;
 use std::ops::{Deref, DerefMut};
@@ -19,6 +22,7 @@ use super::{Backend, Driver, Entry};
 
 trait ManagedPools: Any + Send + Sync {
     fn retire(&self);
+    fn close_now(&self);
     fn close(&self) -> BoxFuture<'_, ()>;
     fn drained(&self) -> bool;
 }
@@ -36,6 +40,15 @@ impl<DB: Backend> ManagedPools for Vec<Host<DB>> {
                 let pool = pool.clone();
                 runtime.spawn(async move { pool.close().await });
             }
+        }
+    }
+
+    fn close_now(&self) {
+        for Host { pool, parking } in self {
+            if let Some(parking) = parking {
+                parking.close();
+            }
+            drop(pool.close());
         }
     }
 
@@ -87,11 +100,15 @@ struct Parked<DB: Backend> {
 }
 
 impl<DB: Backend> Parking<DB> {
-    fn new(max_connections: u32) -> Arc<Self> {
-        let parking = Arc::new(Self {
+    fn without_sweep(max_connections: u32) -> Arc<Self> {
+        Arc::new(Self {
             permits: Arc::new(Semaphore::new(max_connections as usize)),
             parked: Mutex::default(),
-        });
+        })
+    }
+
+    fn new(max_connections: u32) -> Arc<Self> {
+        let parking = Self::without_sweep(max_connections);
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(sweep(Arc::downgrade(&parking)));
         }
@@ -419,6 +436,9 @@ impl Group {
         entry: &Entry,
         endpoint: Option<&Endpoint>,
     ) -> Result<Pool<DB>> {
+        if wasm::is_scoped(entry) {
+            return wasm::native_pool::<DB>(self.id, &self.mode, entry, endpoint).await;
+        }
         let pools = self.pools::<DB>(entry, endpoint).await?;
         Ok(pools[self.preferred(None, pools.len())?].pool.clone())
     }
@@ -429,6 +449,9 @@ impl Group {
         endpoint: Option<&Endpoint>,
         state: Option<&RoutingState>,
     ) -> Result<Lease<DB>> {
+        if wasm::is_scoped(entry) {
+            return wasm::acquire::<DB>(self.id, &self.mode, entry, endpoint, state).await;
+        }
         let pools = self.pools::<DB>(entry, endpoint).await?;
         let start = self.preferred(state, pools.len())?;
         let mut last_error = sqlx::Error::PoolClosed;

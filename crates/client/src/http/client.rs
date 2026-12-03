@@ -46,8 +46,12 @@ mod sending;
 mod service;
 mod stream;
 mod template;
+mod wasm;
 
 use http::Method;
+
+#[doc(hidden)]
+pub use self::wasm::builder as __default_reqwest_builder;
 
 pub use self::attachment::Attachment;
 #[doc(hidden)]

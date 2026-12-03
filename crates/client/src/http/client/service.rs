@@ -321,7 +321,7 @@ impl Client {
             return transport.as_ref();
         }
 
-        let mut builder = reqwest::Client::builder();
+        let mut builder = super::wasm::builder();
         if !self.connect_timeout.is_zero() {
             builder = builder.connect_timeout(self.connect_timeout);
         }
