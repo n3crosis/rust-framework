@@ -46,6 +46,10 @@ pub struct RunningProcess {
 }
 
 enum Outcome {
+    #[cfg_attr(
+        target_os = "emscripten",
+        expect(dead_code, reason = "a guest cannot start a child process")
+    )]
     Running(Driver),
     Faked(Result<ProcessResult>),
 }
@@ -62,6 +66,7 @@ impl Drop for Driver {
 }
 
 impl RunningProcess {
+    #[cfg(not(target_os = "emscripten"))]
     pub(super) fn started(
         command: String,
         id: Option<u32>,

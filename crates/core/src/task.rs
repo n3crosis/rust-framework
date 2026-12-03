@@ -241,7 +241,7 @@ where
     let context = Context::expect("laravel::task::spawn_blocking()");
     let span = tracing::Span::current();
 
-    tokio::task::spawn_blocking(move || span.in_scope(|| context.sync_scope(function)))
+    crate::foundation::blocking(move || span.in_scope(|| context.sync_scope(function)))
 }
 
 /// Starts best-effort async work and reports its errors and unwind panics.

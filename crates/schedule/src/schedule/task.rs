@@ -2,6 +2,7 @@ use crate::console::ConsoleInternals as _;
 use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "emscripten"))]
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,6 +11,7 @@ use jiff::civil::{self, Time};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime, ZonedDateTimeArithmetic};
 use sha2::{Digest, Sha256};
+#[cfg(not(target_os = "emscripten"))]
 use tokio::process::Command;
 use tokio::time::Instant;
 
@@ -638,17 +640,30 @@ impl Task {
     }
 
     async fn run_action(&self, invoke: &Invoke, captured: bool) -> Result<Option<i32>> {
-        let base_path = &crate::config().app.base_path;
-        let mut command = match &self.action {
+        match &self.action {
             Action::Call(callback) => {
                 callback().await?;
-                return Ok(Some(0));
+                Ok(Some(0))
             }
             Action::Job(job) => {
                 (job.dispatch)(self.connection.as_deref(), self.queue.as_deref()).await?;
-                return Ok(Some(0));
+                Ok(Some(0))
             }
-            Action::Command(name) if captured => return self.run_command_in_process(name, invoke).await,
+            Action::Command(name) if captured || cfg!(target_os = "emscripten") => {
+                self.run_command_in_process(name, invoke).await
+            }
+            #[cfg(target_os = "emscripten")]
+            _ => Err(crate::error::fail("scheduled subprocesses cannot run on WebAssembly")),
+            #[cfg(not(target_os = "emscripten"))]
+            action => self.run_subprocess(action).await,
+        }
+    }
+
+    #[cfg(not(target_os = "emscripten"))]
+    async fn run_subprocess(&self, action: &Action) -> Result<Option<i32>> {
+        let base_path = &crate::config().app.base_path;
+        let mut command = match action {
+            Action::Call(_) | Action::Job(_) => unreachable!("callbacks and jobs run in process"),
             Action::Command(name) => {
                 let mut command = Command::new(std::env::current_exe()?);
                 command.arg("--no-interaction").arg(name).args(&self.arguments);
@@ -718,6 +733,7 @@ impl Task {
 
 /// On Laravel Cloud, a stream to its socket, where a task's process writes what it outputs for
 /// the Logs page. When the socket can't be reached, the output is discarded.
+#[cfg(not(target_os = "emscripten"))]
 fn cloud_output() -> Option<crate::foundation::cloud::Stream> {
     let config = crate::config();
     if !config.app.laravel_cloud {

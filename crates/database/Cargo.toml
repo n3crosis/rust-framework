@@ -17,7 +17,7 @@ name = "laravel"
 doc = false
 
 [features]
-database = ["dep:async-stream", "dep:sqlx", "dep:sqlx-core", "dep:fake", "dep:regex", "dep:tempfile", "laravel_core/database"]
+database = ["dep:async-stream", "dep:sqlx", "dep:sqlx-core", "dep:fake", "dep:regex", "dep:tempfile", "laravel_core/database", "tokio/process"]
 database-mysql = ["database", "dep:time", "sqlx/mysql", "laravel_core/database-mysql"]
 database-postgres = ["database", "dep:time", "sqlx/postgres", "laravel_core/database-postgres"]
 database-sqlite = ["database", "sqlx/sqlite", "laravel_core/database-sqlite"]

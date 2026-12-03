@@ -1,5 +1,7 @@
 //! `laravel::process`, which the `laravel-rust` package documents.
 
+#[cfg(not(target_os = "emscripten"))]
+mod child;
 mod driver;
 mod fake;
 mod result;
@@ -18,6 +20,7 @@ use std::fmt;
 use std::future::Future;
 use std::panic::Location;
 use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "emscripten"))]
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -317,9 +320,10 @@ impl Process {
                 return sink.replay(&invocation, &faked?);
             }
 
-            let child = spawn(&invocation)?;
-
-            driver::drive(child, invocation, sink, None).await
+            #[cfg(target_os = "emscripten")]
+            return Err(unsupported(&invocation));
+            #[cfg(not(target_os = "emscripten"))]
+            child::drive(spawn(&invocation)?, invocation, sink, None).await
         })
     }
 
@@ -366,14 +370,19 @@ impl Process {
             return Ok(RunningProcess::faked(invocation.command, result, receiver));
         }
 
-        let child = spawn(&invocation)?;
-        let id = child.id();
+        #[cfg(target_os = "emscripten")]
+        return Err(unsupported(&invocation));
+        #[cfg(not(target_os = "emscripten"))]
+        {
+            let child = spawn(&invocation)?;
+            let id = child.id();
 
-        let command = invocation.command.clone();
-        let (controls, control_receiver) = mpsc::unbounded_channel();
-        let task = crate::task::spawn(driver::drive(child, invocation, sink, Some(control_receiver)));
+            let command = invocation.command.clone();
+            let (controls, control_receiver) = mpsc::unbounded_channel();
+            let task = crate::task::spawn(child::drive(child, invocation, sink, Some(control_receiver)));
 
-        Ok(RunningProcess::started(command, id, task, controls, receiver))
+            Ok(RunningProcess::started(command, id, task, controls, receiver))
+        }
     }
 
     fn prepare(self, context: &Context, chunks: Option<mpsc::UnboundedSender<Output>>) -> (Invocation, Sink) {
@@ -545,6 +554,12 @@ pub enum OutputKind {
     Stderr,
 }
 
+#[cfg(target_os = "emscripten")]
+fn unsupported(invocation: &Invocation) -> crate::Error {
+    failed_to_start(invocation, std::io::Error::from(std::io::ErrorKind::Unsupported))
+}
+
+#[cfg(not(target_os = "emscripten"))]
 fn spawn(invocation: &Invocation) -> Result<tokio::process::Child> {
     if invocation.program.is_empty() {
         return Err(crate::error::fail("a process needs a program to run"));
@@ -587,6 +602,7 @@ fn spawn(invocation: &Invocation) -> Result<tokio::process::Child> {
 const SHELL: (&str, &str) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
 
 /// A command that runs `script` with the system's shell: `sh -c` on Unix, `cmd /S /C` on Windows.
+#[cfg(not(target_os = "emscripten"))]
 pub(crate) fn shell(script: &str) -> tokio::process::Command {
     let (program, flag) = SHELL;
     let mut command = tokio::process::Command::new(program);

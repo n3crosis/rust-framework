@@ -70,6 +70,9 @@ uuid.workspace = true
 zeroize.workspace = true
 bcrypt.workspace = true
 
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
+rustls = { workspace = true, features = ["ring"] }
+
 [dev-dependencies]
 # The examples in this crate's docs use the whole framework, as an application does. `scripts/rustdoc` compiles them
 # against the facade.

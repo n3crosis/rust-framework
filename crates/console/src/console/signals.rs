@@ -330,9 +330,9 @@ impl SignalScope {
 /// A Tokio receiver whose lifetime also controls the untrapped signal fallback.
 pub struct Listener {
     signal: Signal,
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "emscripten")))]
     receiver: tokio::signal::unix::Signal,
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "emscripten")))]
     _lease: unix::Lease,
     #[cfg(windows)]
     receiver: tokio::signal::windows::CtrlC,
@@ -347,7 +347,7 @@ impl std::fmt::Debug for Listener {
 impl Listener {
     #[doc(hidden)]
     pub fn new(signal: Signal) -> io::Result<Self> {
-        #[cfg(unix)]
+        #[cfg(all(unix, not(target_os = "emscripten")))]
         {
             let lease = unix::Lease::acquire(signal.number())?;
             let receiver = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::from_raw(signal.number()))?;
@@ -364,26 +364,30 @@ impl Listener {
                 receiver: tokio::signal::windows::ctrl_c()?,
             })
         }
-        #[cfg(not(any(unix, windows)))]
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            "signal traps aren't supported on this platform",
-        ))
+        #[cfg(any(target_os = "emscripten", not(any(unix, windows))))]
+        {
+            let _ = signal;
+            Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "signal traps aren't supported on this platform",
+            ))
+        }
     }
 
     #[doc(hidden)]
+    #[cfg_attr(target_os = "emscripten", allow(unused_mut))]
     pub async fn receive(mut self) -> Received {
-        #[cfg(any(unix, windows))]
+        #[cfg(all(any(unix, windows), not(target_os = "emscripten")))]
         if self.receiver.recv().await.is_none() {
             return Err(io::Error::other("the operating-system signal listener closed"));
         }
-        #[cfg(not(any(unix, windows)))]
+        #[cfg(any(target_os = "emscripten", not(any(unix, windows))))]
         std::future::pending::<()>().await;
         Ok((self.signal, self))
     }
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "emscripten")))]
 mod unix {
     use std::collections::HashMap;
     use std::io;
@@ -583,6 +587,13 @@ pub fn trap_stop(console: &Console) -> std::io::Result<tokio::sync::watch::Recei
 }
 
 /// Wait for Ctrl+C, or for `SIGTERM` on platforms with signals.
+#[cfg(target_os = "emscripten")]
+pub async fn shutdown_signal() {
+    std::future::pending::<()>().await;
+}
+
+/// Wait for Ctrl+C, or for `SIGTERM` on platforms with signals.
+#[cfg(not(target_os = "emscripten"))]
 pub async fn shutdown_signal() {
     #[cfg(unix)]
     let interrupt = async {
